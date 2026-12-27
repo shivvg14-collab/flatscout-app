@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FlatScout AI Control</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 16px; }
+  .card { background: #1e293b; padding: 24px; border-radius: 16px; width: 100%; max-width: 380px; box-shadow: 0 10px 30px rgba(0,0,0,0.4); }
+  h2 { margin: 0 0 6px; font-size: 22px; }
+  p.sub { margin: 0 0 20px; color: #94a3b8; font-size: 13px; }
+  label { display: block; font-size: 13px; color: #cbd5e1; margin-bottom: 6px; }
+  select, input { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: #fff; font-size: 15px; box-sizing: border-box; margin-bottom: 16px; }
+  .switch-box { display: flex; justify-content: space-between; align-items: center; background: #0f172a; padding: 14px 16px; border-radius: 12px; margin-bottom: 14px; }
+  .switch { position: relative; width: 56px; height: 30px; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; cursor: pointer; inset: 0; background: #475569; border-radius: 30px; transition: .3s; }
+  .slider:before { content: ""; position: absolute; height: 22px; width: 22px; left: 4px; bottom: 4px; background: white; border-radius: 50%; transition: .3s; }
+  input:checked + .slider { background: #22c55e; }
+  input:checked + .slider:before { transform: translateX(26px); }
+  #status { font-size: 13px; color: #38bdf8; min-height: 20px; text-align: center; }
+  .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); justify-content: center; align-items: center; padding: 16px; }
+  .modal-box { background: #1e293b; padding: 22px; border-radius: 14px; width: 100%; max-width: 320px; text-align: center; }
+  button { width: 100%; padding: 12px; border: none; border-radius: 10px; font-size: 15px; font-weight: 600; cursor: pointer; margin-top: 8px; }
+  .btn-go { background: #22c55e; color: #052e16; }
+  .btn-cancel { background: #334155; color: #fff; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h2>FlatScout AI</h2>
+  <p class="sub">Auto-post to @flatscout.ggn</p>
+
+  <label>GitHub Token (Sirf ek baar daalna hai)</label>
+  <input type="password" id="token" placeholder="github_pat_...">
+
+  <label>Reddit Source Chunein</label>
+  <select id="subreddit">
+    <option value="GurugramRentals">r/GurugramRentals</option>
+    <option value="gurgaon">r/gurgaon</option>
+    <option value="delhi">r/delhi</option>
+    <option value="noida">r/noida</option>
+  </select>
+
+  <div class="switch-box">
+    <span>Bot Start Karein</span>
+    <label class="switch">
+      <input type="checkbox" id="botSwitch">
+      <span class="slider"></span>
+    </label>
+  </div>
+
+  <div id="status"></div>
+</div>
+
+<div class="modal" id="popup">
+  <div class="modal-box">
+    <h3 style="margin-top:0;">Kitni videos daalni hain?</h3>
+    <input type="number" id="vidCount" value="1" min="1" max="5">
+    <button class="btn-go" onclick="startBot()">Start &amp; Post Reels</button>
+    <button class="btn-cancel" onclick="closePopup()">Cancel</button>
+  </div>
+</div>
+
+<script>
+  const OWNER = "shivvg14-collab";
+  const REPO = "flatscout-bot";
+  const tokenInput = document.getElementById("token");
+  const sw = document.getElementById("botSwitch");
+  const popup = document.getElementById("popup");
+  const statusEl = document.getElementById("status");
+
+  tokenInput.value = localStorage.getItem("fs_token") || "";
+  tokenInput.addEventListener("change", () => localStorage.setItem("fs_token", tokenInput.value.trim()));
+
+  sw.addEventListener("change", () => {
+    if (sw.checked) {
+      if (!tokenInput.value.trim()) {
+        alert("Pehle apna GitHub Token daalein!");
+        sw.checked = false;
+        return;
+      }
+      popup.style.display = "flex";
+    }
+  });
+
+  function closePopup() {
+    popup.style.display = "none";
+    sw.checked = false;
+  }
+
+  async function startBot() {
+    const token = tokenInput.value.trim();
+    const subreddit = document.getElementById("subreddit").value;
+    const count = document.getElementById("vidCount").value;
+    localStorage.setItem("fs_token", token);
+    popup.style.display = "none";
+    statusEl.textContent = "Signal bhej raha hoon...";
+
+    const url = `https://api.github.com/repos/${OWNER}/${REPO}/actions/workflows/run_bot.yml/dispatches`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Accept": "application/vnd.github+json",
+        "Authorization": `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        ref: "main",
+        inputs: { subreddit: subreddit, video_count: String(count) }
+      })
+    });
+
+    if (res.status === 204) {
+      statusEl.textContent = `Done! ${count} video(s) ban kar @flatscout.ggn par upload ho rahi hain.`;
+    } else {
+      statusEl.textContent = "Error aaya (" + res.status + "). Token check karein.";
+    }
+    setTimeout(() => { sw.checked = false; }, 3000);
+  }
+</script>
+</body>
+</html>
