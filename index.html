@@ -6,44 +6,21 @@
   <title>FlatScout AI</title>
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body {
-      margin: 0; padding: 20px; background: #0f172a; color: #f8fafc;
-      display: flex; justify-content: center; align-items: flex-start; min-height: 100vh;
-    }
-    .card {
-      width: 100%; max-width: 420px; background: #1e293b; border-radius: 16px;
-      padding: 22px; box-shadow: 0 10px 30px rgba(0,0,0,0.4);
-    }
+    body { margin: 0; padding: 20px; background: #0f172a; color: #f8fafc; display: flex; justify-content: center; min-height: 100vh; }
+    .card { width: 100%; max-width: 420px; background: #1e293b; border-radius: 16px; padding: 22px; height: fit-content; }
     h1 { margin: 0 0 6px; font-size: 22px; color: #38bdf8; }
-    .sub { margin: 0 0 20px; font-size: 13px; color: #94a3b8; }
+    .sub { margin: 0 0 18px; font-size: 13px; color: #94a3b8; }
     label { display: block; font-size: 13px; color: #cbd5e1; margin: 14px 0 6px; }
-    input, select {
-      width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #334155;
-      background: #0f172a; color: #f8fafc; font-size: 14px; outline: none;
-    }
-    input:focus, select:focus { border-color: #38bdf8; }
-    .btn {
-      width: 100%; margin-top: 18px; padding: 14px; border: none; border-radius: 12px;
-      background: #0284c7; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer;
-    }
-    .btn:disabled { background: #475569; cursor: not-allowed; }
-    .btn-sec {
-      width: 100%; margin-top: 10px; padding: 10px; border: 1px solid #334155;
-      border-radius: 10px; background: transparent; color: #cbd5e1; font-size: 13px; cursor: pointer;
-    }
-    .status-box {
-      margin-top: 18px; padding: 14px; border-radius: 12px; background: #0f172a;
-      border: 1px solid #334155; font-size: 13px; line-height: 1.5; display: none;
-    }
-    .badge {
-      display: inline-block; padding: 3px 9px; border-radius: 999px;
-      font-size: 11px; font-weight: 700; text-transform: uppercase; margin-bottom: 6px;
-    }
+    input, select { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; font-size: 14px; }
+    .btn { width: 100%; margin-top: 18px; padding: 14px; border: none; border-radius: 12px; background: #0284c7; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
+    .btn:disabled { background: #475569; }
+    .btn-sec { width: 100%; margin-top: 10px; padding: 10px; border: 1px solid #334155; border-radius: 10px; background: transparent; color: #cbd5e1; font-size: 13px; cursor: pointer; }
+    .status-box { margin-top: 18px; padding: 14px; border-radius: 12px; background: #0f172a; border: 1px solid #334155; font-size: 13px; line-height: 1.5; display: none; }
+    .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; margin-bottom: 6px; }
     .b-yellow { background: #854d0e; color: #fef08a; }
     .b-green { background: #166534; color: #bbf7d0; }
     .b-red { background: #991b1b; color: #fecaca; }
-    .step-text { color: #e2e8f0; margin: 4px 0; }
-    .meta { color: #94a3b8; font-size: 12px; }
+    .meta { color: #94a3b8; font-size: 12px; margin-top: 4px; }
     a.log-link { color: #38bdf8; text-decoration: none; font-weight: 600; display: inline-block; margin-top: 8px; }
   </style>
 </head>
@@ -65,12 +42,12 @@
     <label for="count">Kitni Videos Post Karni Hain?</label>
     <input type="number" id="count" value="1" min="1" max="5" />
 
-    <button class="btn" id="startBtn" onclick="startBot()">Start & Post Reels</button>
-    <button class="btn-sec" onclick="checkStatus()">Check Latest Status</button>
+    <button type="button" class="btn" id="startBtn">Start & Post Reels</button>
+    <button type="button" class="btn-sec" id="statusBtn">Check Latest Status</button>
 
     <div class="status-box" id="statusBox">
       <div id="statusBadge"></div>
-      <div class="step-text" id="stepText">Loading...</div>
+      <div id="stepText"></div>
       <div class="meta" id="metaText"></div>
       <a class="log-link" id="logLink" href="#" target="_blank" style="display:none;">GitHub Logs Dekhein &rarr;</a>
     </div>
@@ -82,43 +59,32 @@
     const WORKFLOW = "run_bot.yml";
     let pollTimer = null;
 
-    // Save/load token locally on your phone so you don't have to paste every time
     const tokenInput = document.getElementById("token");
-    if (localStorage.getItem("fs_pat")) {
-      tokenInput.value = localStorage.getItem("fs_pat");
-    }
-    tokenInput.addEventListener("input", () => {
-      localStorage.setItem("fs_pat", tokenInput.value.trim());
-    });
+    const startBtn = document.getElementById("startBtn");
+    const statusBtn = document.getElementById("statusBtn");
 
-    function showStatus(badgeClass, badgeText, step, meta, url) {
-      const box = document.getElementById("statusBox");
-      box.style.display = "block";
-      document.getElementById("statusBadge").innerHTML = `<span class="badge ${badgeClass}">${badgeText}</span>`;
+    try {
+      const saved = localStorage.getItem("fs_pat");
+      if (saved) tokenInput.value = saved;
+      tokenInput.addEventListener("input", () => localStorage.setItem("fs_pat", tokenInput.value.trim()));
+    } catch (e) {}
+
+    function showStatus(cls, badge, step, meta, url) {
+      document.getElementById("statusBox").style.display = "block";
+      document.getElementById("statusBadge").innerHTML = `<span class="badge ${cls}">${badge}</span>`;
       document.getElementById("stepText").textContent = step;
       document.getElementById("metaText").textContent = meta || "";
       const link = document.getElementById("logLink");
-      if (url) {
-        link.href = url;
-        link.style.display = "inline-block";
-      } else {
-        link.style.display = "none";
-      }
+      if (url) { link.href = url; link.style.display = "inline-block"; }
+      else { link.style.display = "none"; }
     }
 
     async function startBot() {
       const token = tokenInput.value.trim();
-      const subreddit = document.getElementById("subreddit").value;
-      const count = document.getElementById("count").value || "1";
-      const btn = document.getElementById("startBtn");
+      if (!token) { showStatus("b-red", "Missing Token", "Pehle apna GitHub Token (PAT) paste karein.", "", ""); return; }
 
-      if (!token) {
-        alert("Pehle apna GitHub token paste karein.");
-        return;
-      }
-
-      btn.disabled = true;
-      btn.textContent = "Starting Bot...";
+      startBtn.disabled = true;
+      startBtn.textContent = "Starting...";
       showStatus("b-yellow", "Triggering", "GitHub Cloud ko command bhej raha hoon...", "", "");
 
       try {
@@ -131,69 +97,74 @@
           },
           body: JSON.stringify({
             ref: "main",
-            inputs: { subreddit: subreddit, video_count: String(count) }
+            inputs: {
+              subreddit: document.getElementById("subreddit").value,
+              video_count: String(document.getElementById("count").value || "1")
+            }
           })
         });
 
         if (!res.ok) {
           const err = await res.text();
-          showStatus("b-red", "Error", "Bot start nahi ho paya. Token check karein.", err, "");
-          btn.disabled = false;
-          btn.textContent = "Start & Post Reels";
-          return;
+          showStatus("b-red", "Error " + res.status, "Bot start nahi hua. Token check karein.", err, "");
+        } else {
+          showStatus("b-yellow", "Queued", "Bot start ho gaya! 5 second mein live status aayega...", "", "");
+          if (pollTimer) clearInterval(pollTimer);
+          setTimeout(() => {
+            checkStatus();
+            pollTimer = setInterval(checkStatus, 5000);
+          }, 4000);
         }
-
-        showStatus("b-yellow", "Queued", "Bot start ho gaya hai! 5 second mein live status aayega...", "", "");
-        if (pollTimer) clearInterval(pollTimer);
-        setTimeout(() => {
-          checkStatus();
-          pollTimer = setInterval(checkStatus, 5000);
-        }, 4000);
       } catch (e) {
         showStatus("b-red", "Network Error", e.message, "", "");
       } finally {
-        btn.disabled = false;
-        btn.textContent = "Start & Post Reels";
+        startBtn.disabled = false;
+        startBtn.textContent = "Start & Post Reels";
       }
     }
 
     async function checkStatus() {
       const token = tokenInput.value.trim();
-      if (!token) {
-        alert("Pehle apna GitHub token paste karein.");
-        return;
-      }
+      if (!token) { showStatus("b-red", "Missing Token", "Pehle apna GitHub Token (PAT) paste karein.", "", ""); return; }
 
+      showStatus("b-yellow", "Checking", "GitHub se latest status la raha hoon...", "", "");
       try {
-        const headers = {
-          "Authorization": `Bearer ${token}`,
-          "Accept": "application/vnd.github+json"
-        };
-
-        const runRes = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/actions/runs?per_page=1`, { headers });
-        const runData = await runRes.json();
-        const run = runData.workflow_runs && runData.workflow_runs[0];
-
-        if (!run) {
-          showStatus("b-yellow", "No Runs", "Abhi tak koi run nahi mila.", "", "");
-          return;
-        }
+        const headers = { "Authorization": `Bearer ${token}`, "Accept": "application/vnd.github+json" };
+        const r1 = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/actions/runs?per_page=1`, { headers });
+        const d1 = await r1.json();
+        const run = d1.workflow_runs && d1.workflow_runs[0];
+        if (!run) { showStatus("b-yellow", "No Runs", "Abhi tak koi run nahi mila.", "", ""); return; }
 
         const startedAt = new Date(run.created_at).toLocaleTimeString();
-        let currentStep = "Preparing runner...";
-
-        // Fetch exact step from jobs API
-        const jobRes = await fetch(run.jobs_url, { headers });
-        const jobData = await jobRes.json();
-        const job = jobData.jobs && jobData.jobs[0];
+        let stepMsg = "Preparing runner...";
+        const r2 = await fetch(run.jobs_url, { headers });
+        const d2 = await r2.json();
+        const job = d2.jobs && d2.jobs[0];
         if (job && job.steps) {
           const active = job.steps.find(s => s.status === "in_progress");
           const failed = job.steps.find(s => s.conclusion === "failure");
-          if (active) currentStep = `Abhi chal raha hai: ${active.name}`;
-          else if (failed) currentStep = `Fail hua step: ${failed.name}`;
-          else if (run.status === "completed") currentStep = "Saare steps complete ho gaye!";
+          if (active) stepMsg = "Abhi chal raha hai: " + active.name;
+          else if (failed) stepMsg = "Fail hua step: " + failed.name;
+          else if (run.status === "completed") stepMsg = "Saare steps complete ho gaye!";
         }
 
         if (run.status === "completed") {
           if (pollTimer) clearInterval(pollTimer);
           if (run.conclusion === "success") {
+            showStatus("b-green", "Success", "Reel @flatscout.ggn par upload ho gayi!", "Started at " + startedAt, run.html_url);
+          } else {
+            showStatus("b-red", run.conclusion || "Failed", stepMsg, "Started at " + startedAt, run.html_url);
+          }
+        } else {
+          showStatus("b-yellow", run.status.replace("_", " "), stepMsg, "Started at " + startedAt + " (Auto-refreshing...)", run.html_url);
+        }
+      } catch (e) {
+        showStatus("b-red", "Error", "Status nahi aaya: " + e.message, "", "");
+      }
+    }
+
+    startBtn.addEventListener("click", startBot);
+    statusBtn.addEventListener("click", checkStatus);
+  </script>
+</body>
+</html>
