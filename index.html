@@ -18,6 +18,7 @@
     .status-box { margin-top: 18px; padding: 14px; border-radius: 12px; background: #0f172a; border: 1px solid #334155; font-size: 13px; line-height: 1.5; display: none; }
     .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; margin-bottom: 6px; }
     .b-yellow { background: #854d0e; color: #fef08a; }
+    .b-orange { background: #9a3412; color: #fed7aa; }
     .b-green { background: #166534; color: #bbf7d0; }
     .b-red { background: #991b1b; color: #fecaca; }
     .meta { color: #94a3b8; font-size: 12px; margin-top: 4px; }
@@ -58,6 +59,8 @@
     const REPO = "flatscout-bot";
     const WORKFLOW = "run_bot.yml";
     let pollTimer = null;
+    let triggerTime = 0;
+    let currentRunId = null;
 
     const tokenInput = document.getElementById("token");
     const startBtn = document.getElementById("startBtn");
@@ -79,9 +82,28 @@
       else { link.style.display = "none"; }
     }
 
+    async function fetchRunStatusJson(token, runId) {
+      try {
+        const res = await fetch(
+          `https://api.github.com/repos/${OWNER}/${REPO}/contents/status.json?ref=main&t=${Date.now()}`,
+          { headers: { "Authorization": `Bearer ${token}`, "Accept": "application/vnd.github+json" }, cache: "no-store" }
+        );
+        if (!res.ok) return null;
+        const data = await res.json();
+        const bytes = Uint8Array.from(atob(data.content.replace(/\n/g, "")), c => c.charCodeAt(0));
+        const parsed = JSON.parse(new TextDecoder().decode(bytes));
+        if (String(parsed.run_id) === String(runId)) return parsed;
+      } catch (e) {}
+      return null;
+    }
+
     async function startBot() {
       const token = tokenInput.value.trim();
       if (!token) { showStatus("b-red", "Missing Token", "Pehle apna GitHub Token (PAT) paste karein.", "", ""); return; }
+
+      if (pollTimer) clearInterval(pollTimer);
+      triggerTime = Date.now();
+      currentRunId = null;
 
       startBtn.disabled = true;
       startBtn.textContent = "Starting...";
@@ -108,11 +130,10 @@
           const err = await res.text();
           showStatus("b-red", "Error " + res.status, "Bot start nahi hua. Token check karein.", err, "");
         } else {
-          showStatus("b-yellow", "Queued", "Bot start ho gaya! 5 second mein live status aayega...", "", "");
-          if (pollTimer) clearInterval(pollTimer);
+          showStatus("b-yellow", "Queued", "Bot start ho gaya! Naye run ka wait kar raha hoon...", "", "");
           setTimeout(() => {
-            checkStatus();
-            pollTimer = setInterval(checkStatus, 5000);
+            checkStatus(true);
+            pollTimer = setInterval(() => checkStatus(true), 5000);
           }, 4000);
         }
       } catch (e) {
@@ -123,21 +144,44 @@
       }
     }
 
-    async function checkStatus() {
+    async function checkStatus(onlyCurrent = false) {
       const token = tokenInput.value.trim();
       if (!token) { showStatus("b-red", "Missing Token", "Pehle apna GitHub Token (PAT) paste karein.", "", ""); return; }
 
-      showStatus("b-yellow", "Checking", "GitHub se latest status la raha hoon...", "", "");
+      if (!onlyCurrent) {
+        if (pollTimer) clearInterval(pollTimer);
+        showStatus("b-yellow", "Checking", "GitHub se latest status la raha hoon...", "", "");
+      }
+
       try {
         const headers = { "Authorization": `Bearer ${token}`, "Accept": "application/vnd.github+json" };
-        const r1 = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/actions/runs?per_page=1`, { headers });
+        const r1 = await fetch(
+          `https://api.github.com/repos/${OWNER}/${REPO}/actions/workflows/${WORKFLOW}/runs?per_page=5&t=${Date.now()}`,
+          { headers, cache: "no-store" }
+        );
         const d1 = await r1.json();
-        const run = d1.workflow_runs && d1.workflow_runs[0];
-        if (!run) { showStatus("b-yellow", "No Runs", "Abhi tak koi run nahi mila.", "", ""); return; }
+        const runs = d1.workflow_runs || [];
+
+        let run = null;
+        if (onlyCurrent) {
+          if (currentRunId) {
+            run = runs.find(r => r.id === currentRunId);
+          } else {
+            run = runs.find(r => new Date(r.created_at).getTime() >= triggerTime - 15000);
+            if (run) currentRunId = run.id;
+          }
+          if (!run) {
+            showStatus("b-yellow", "Queued", "Naya run queue mein lag raha hai... (Auto-refreshing)", "", "");
+            return;
+          }
+        } else {
+          run = runs[0];
+          if (!run) { showStatus("b-yellow", "No Runs", "Abhi tak koi run nahi mila.", "", ""); return; }
+        }
 
         const startedAt = new Date(run.created_at).toLocaleTimeString();
         let stepMsg = "Preparing runner...";
-        const r2 = await fetch(run.jobs_url, { headers });
+        const r2 = await fetch(run.jobs_url, { headers, cache: "no-store" });
         const d2 = await r2.json();
         const job = d2.jobs && d2.jobs[0];
         if (job && job.steps) {
@@ -150,13 +194,23 @@
 
         if (run.status === "completed") {
           if (pollTimer) clearInterval(pollTimer);
-          if (run.conclusion === "success") {
-            showStatus("b-green", "Success", "Reel @flatscout.ggn par upload ho gayi!", "Started at " + startedAt, run.html_url);
+          const botReport = await fetchRunStatusJson(token, run.id);
+
+          if (botReport) {
+            if (botReport.status === "success") {
+              showStatus("b-green", "Success", botReport.message, `Run #${run.run_number} • Started at ${startedAt}`, run.html_url);
+            } else if (botReport.status === "no_video") {
+              showStatus("b-orange", "No Video", botReport.message, `Run #${run.run_number} • Started at ${startedAt}`, run.html_url);
+            } else {
+              showStatus("b-red", "Error", botReport.message, `Run #${run.run_number} • Started at ${startedAt}`, run.html_url);
+            }
+          } else if (run.conclusion === "success") {
+            showStatus("b-green", "Completed", "Run complete ho gaya (status.json sync ho raha hai).", `Run #${run.run_number} • Started at ${startedAt}`, run.html_url);
           } else {
-            showStatus("b-red", run.conclusion || "Failed", stepMsg, "Started at " + startedAt, run.html_url);
+            showStatus("b-red", run.conclusion || "Failed", stepMsg, `Run #${run.run_number} • Started at ${startedAt}`, run.html_url);
           }
         } else {
-          showStatus("b-yellow", run.status.replace("_", " "), stepMsg, "Started at " + startedAt + " (Auto-refreshing...)", run.html_url);
+          showStatus("b-yellow", run.status.replace("_", " "), stepMsg, `Run #${run.run_number} • Started at ${startedAt} (Auto-refreshing...)`, run.html_url);
         }
       } catch (e) {
         showStatus("b-red", "Error", "Status nahi aaya: " + e.message, "", "");
@@ -164,7 +218,7 @@
     }
 
     startBtn.addEventListener("click", startBot);
-    statusBtn.addEventListener("click", checkStatus);
+    statusBtn.addEventListener("click", () => checkStatus(false));
   </script>
 </body>
 </html>
