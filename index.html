@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FlatScout AI</title>
+  <title>FlatScout AI - Agent 1</title>
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { margin: 0; padding: 20px; background: #0f172a; color: #f8fafc; display: flex; justify-content: center; min-height: 100vh; }
@@ -11,40 +11,35 @@
     h1 { margin: 0 0 6px; font-size: 22px; color: #38bdf8; }
     .sub { margin: 0 0 18px; font-size: 13px; color: #94a3b8; }
     label { display: block; font-size: 13px; color: #cbd5e1; margin: 14px 0 6px; }
-    input, select { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; font-size: 14px; }
-    .btn { width: 100%; margin-top: 18px; padding: 14px; border: none; border-radius: 12px; background: #0284c7; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
-    .btn:disabled { background: #475569; }
+    input { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; font-size: 14px; }
+    .section-title { font-size: 12px; text-transform: uppercase; letter-spacing: 0.6px; color: #38bdf8; margin: 20px 0 8px; font-weight: 700; }
+    .btn { width: 100%; margin-top: 10px; padding: 14px; border: none; border-radius: 12px; background: #0284c7; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
+    .btn:disabled { background: #475569; cursor: not-allowed; }
     .btn-sec { width: 100%; margin-top: 10px; padding: 10px; border: 1px solid #334155; border-radius: 10px; background: transparent; color: #cbd5e1; font-size: 13px; cursor: pointer; }
+    .btn-hold { width: 100%; margin-top: 10px; padding: 12px; border: 1px dashed #334155; border-radius: 10px; background: #0f172a; color: #64748b; font-size: 13px; cursor: not-allowed; }
     .status-box { margin-top: 18px; padding: 14px; border-radius: 12px; background: #0f172a; border: 1px solid #334155; font-size: 13px; line-height: 1.5; display: none; }
     .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; margin-bottom: 6px; }
     .b-yellow { background: #854d0e; color: #fef08a; }
-    .b-orange { background: #9a3412; color: #fed7aa; }
     .b-green { background: #166534; color: #bbf7d0; }
     .b-red { background: #991b1b; color: #fecaca; }
-    .meta { color: #94a3b8; font-size: 12px; margin-top: 4px; }
+    .meta { color: #94a3b8; font-size: 12px; margin-top: 6px; white-space: pre-line; }
     a.log-link { color: #38bdf8; text-decoration: none; font-weight: 600; display: inline-block; margin-top: 8px; }
   </style>
 </head>
 <body>
   <div class="card">
     <h1>FlatScout AI</h1>
-    <p class="sub">@flatscout.ggn Auto Reel Controller</p>
+    <p class="sub">@flatscout.ggn Multi-Agent Controller</p>
 
     <label for="token">GitHub Token (PAT)</label>
     <input type="password" id="token" placeholder="github_pat_..." />
 
-    <label for="subreddit">Subreddit</label>
-    <select id="subreddit">
-      <option value="GurugramRentals">r/GurugramRentals</option>
-      <option value="gurgaon">r/gurgaon</option>
-      <option value="delhi">r/delhi</option>
-    </select>
+    <div class="section-title">Agent 1 — Reddit Data Collector</div>
+    <button type="button" class="btn" id="agent1Btn">Run Agent 1 (Scrape Reddit)</button>
+    <button type="button" class="btn-sec" id="statusBtn">Check Agent 1 Status & DB</button>
 
-    <label for="count">Kitni Videos Post Karni Hain?</label>
-    <input type="number" id="count" value="1" min="1" max="5" />
-
-    <button type="button" class="btn" id="startBtn">Start & Post Reels</button>
-    <button type="button" class="btn-sec" id="statusBtn">Check Latest Status</button>
+    <div class="section-title" style="color:#64748b;">Other Agents (On Hold)</div>
+    <button type="button" class="btn-hold" disabled>Agent 2: Reel Generator & Poster (Paused)</button>
 
     <div class="status-box" id="statusBox">
       <div id="statusBadge"></div>
@@ -57,13 +52,13 @@
   <script>
     const OWNER = "shivvg14-collab";
     const REPO = "flatscout-bot";
-    const WORKFLOW = "run_bot.yml";
+    const WORKFLOW = "agent1.yml";
     let pollTimer = null;
     let triggerTime = 0;
     let currentRunId = null;
 
     const tokenInput = document.getElementById("token");
-    const startBtn = document.getElementById("startBtn");
+    const agent1Btn = document.getElementById("agent1Btn");
     const statusBtn = document.getElementById("statusBtn");
 
     try {
@@ -82,22 +77,22 @@
       else { link.style.display = "none"; }
     }
 
-    async function fetchRunStatusJson(token, runId) {
+    async function fetchDatabaseSummary(token) {
       try {
         const res = await fetch(
-          `https://api.github.com/repos/${OWNER}/${REPO}/contents/status.json?ref=main&t=${Date.now()}`,
+          `https://api.github.com/repos/${OWNER}/${REPO}/contents/data/reddit_posts.json?ref=main&t=${Date.now()}`,
           { headers: { "Authorization": `Bearer ${token}`, "Accept": "application/vnd.github+json" }, cache: "no-store" }
         );
         if (!res.ok) return null;
         const data = await res.json();
         const bytes = Uint8Array.from(atob(data.content.replace(/\n/g, "")), c => c.charCodeAt(0));
-        const parsed = JSON.parse(new TextDecoder().decode(bytes));
-        if (String(parsed.run_id) === String(runId)) return parsed;
-      } catch (e) {}
-      return null;
+        return JSON.parse(new TextDecoder().decode(bytes));
+      } catch (e) {
+        return null;
+      }
     }
 
-    async function startBot() {
+    async function startAgent1() {
       const token = tokenInput.value.trim();
       if (!token) { showStatus("b-red", "Missing Token", "Pehle apna GitHub Token (PAT) paste karein.", "", ""); return; }
 
@@ -105,9 +100,9 @@
       triggerTime = Date.now();
       currentRunId = null;
 
-      startBtn.disabled = true;
-      startBtn.textContent = "Starting...";
-      showStatus("b-yellow", "Triggering", "GitHub Cloud ko command bhej raha hoon...", "", "");
+      agent1Btn.disabled = true;
+      agent1Btn.textContent = "Starting Agent 1...";
+      showStatus("b-yellow", "Triggering", "GitHub Cloud par Agent 1 start kar raha hoon...", "", "");
 
       try {
         const res = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/actions/workflows/${WORKFLOW}/dispatches`, {
@@ -117,20 +112,14 @@
             "Accept": "application/vnd.github+json",
             "Content-Type": "application/json"
           },
-          body: JSON.stringify({
-            ref: "main",
-            inputs: {
-              subreddit: document.getElementById("subreddit").value,
-              video_count: String(document.getElementById("count").value || "1")
-            }
-          })
+          body: JSON.stringify({ ref: "main" })
         });
 
         if (!res.ok) {
           const err = await res.text();
-          showStatus("b-red", "Error " + res.status, "Bot start nahi hua. Token check karein.", err, "");
+          showStatus("b-red", "Error " + res.status, "Agent 1 start nahi hua. Token ya agent1.yml check karein.", err, "");
         } else {
-          showStatus("b-yellow", "Queued", "Bot start ho gaya! Naye run ka wait kar raha hoon...", "", "");
+          showStatus("b-yellow", "Queued", "Agent 1 start ho gaya! Live progress check kar raha hoon...", "", "");
           setTimeout(() => {
             checkStatus(true);
             pollTimer = setInterval(() => checkStatus(true), 5000);
@@ -139,8 +128,8 @@
       } catch (e) {
         showStatus("b-red", "Network Error", e.message, "", "");
       } finally {
-        startBtn.disabled = false;
-        startBtn.textContent = "Start & Post Reels";
+        agent1Btn.disabled = false;
+        agent1Btn.textContent = "Run Agent 1 (Scrape Reddit)";
       }
     }
 
@@ -150,7 +139,7 @@
 
       if (!onlyCurrent) {
         if (pollTimer) clearInterval(pollTimer);
-        showStatus("b-yellow", "Checking", "GitHub se latest status la raha hoon...", "", "");
+        showStatus("b-yellow", "Checking", "Agent 1 ka latest status la raha hoon...", "", "");
       }
 
       try {
@@ -171,12 +160,12 @@
             if (run) currentRunId = run.id;
           }
           if (!run) {
-            showStatus("b-yellow", "Queued", "Naya run queue mein lag raha hai... (Auto-refreshing)", "", "");
+            showStatus("b-yellow", "Queued", "Agent 1 queue mein lag raha hai... (Auto-refreshing)", "", "");
             return;
           }
         } else {
           run = runs[0];
-          if (!run) { showStatus("b-yellow", "No Runs", "Abhi tak koi run nahi mila.", "", ""); return; }
+          if (!run) { showStatus("b-yellow", "No Runs", "Agent 1 abhi tak run nahi hua hai.", "", ""); return; }
         }
 
         const startedAt = new Date(run.created_at).toLocaleTimeString();
@@ -189,23 +178,21 @@
           const failed = job.steps.find(s => s.conclusion === "failure");
           if (active) stepMsg = "Abhi chal raha hai: " + active.name;
           else if (failed) stepMsg = "Fail hua step: " + failed.name;
-          else if (run.status === "completed") stepMsg = "Saare steps complete ho gaye!";
+          else if (run.status === "completed") stepMsg = "Scraping complete ho gayi!";
         }
 
         if (run.status === "completed") {
           if (pollTimer) clearInterval(pollTimer);
-          const botReport = await fetchRunStatusJson(token, run.id);
-
-          if (botReport) {
-            if (botReport.status === "success") {
-              showStatus("b-green", "Success", botReport.message, `Run #${run.run_number} • Started at ${startedAt}`, run.html_url);
-            } else if (botReport.status === "no_video") {
-              showStatus("b-orange", "No Video", botReport.message, `Run #${run.run_number} • Started at ${startedAt}`, run.html_url);
-            } else {
-              showStatus("b-red", "Error", botReport.message, `Run #${run.run_number} • Started at ${startedAt}`, run.html_url);
+          if (run.conclusion === "success") {
+            const db = await fetchDatabaseSummary(token);
+            let meta = `Run #${run.run_number} • Started at ${startedAt}`;
+            if (db && db.run_summary) {
+              const lines = Object.entries(db.run_summary).map(
+                ([sub, info]) => `r/${sub}: ${info.fetched} fetched (+${info.new_added} new) via ${info.source}`
+              );
+              meta += `\nTotal DB Posts: ${db.total_posts}\n` + lines.join("\n");
             }
-          } else if (run.conclusion === "success") {
-            showStatus("b-green", "Completed", "Run complete ho gaya (status.json sync ho raha hai).", `Run #${run.run_number} • Started at ${startedAt}`, run.html_url);
+            showStatus("b-green", "Success", "Agent 1 ne Reddit data update kar diya!", meta, run.html_url);
           } else {
             showStatus("b-red", run.conclusion || "Failed", stepMsg, `Run #${run.run_number} • Started at ${startedAt}`, run.html_url);
           }
@@ -217,7 +204,7 @@
       }
     }
 
-    startBtn.addEventListener("click", startBot);
+    agent1Btn.addEventListener("click", startAgent1);
     statusBtn.addEventListener("click", () => checkStatus(false));
   </script>
 </body>
