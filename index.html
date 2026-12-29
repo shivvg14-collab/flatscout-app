@@ -46,8 +46,8 @@
     <div class="card-title">GitHub Connection</div>
     <label>Repository (owner/repo)</label>
     <input id="repoInput" value="shivvg14-collab/flatscout-bot" />
-    <label>GitHub Personal Access Token (workflow + repo scope)</label>
-    <input id="tokenInput" type="password" placeholder="ghp_xxxxxxxxxxxx" />
+    <label>GitHub Personal Access Token (Fine-grained / Classic)</label>
+    <input id="tokenInput" type="password" placeholder="github_pat_... / ghp_..." />
     <button class="btn btn-primary" onclick="saveSettings()">Save Settings</button>
     <div class="small">Token sirf aapke browser mein save hota hai, repo mein nahi.</div>
   </div>
@@ -141,19 +141,25 @@
     async function fetchRepoJson(path) {
       const repo = getRepo();
       const token = getToken();
-      if (token) {
-        try {
-          const r = await fetch(`https://api.github.com/repos/${repo}/contents/${path}?t=${Date.now()}`, {
-            headers: { "Authorization": `Bearer ${token}`, "Accept": "application/vnd.github.raw+json" }
-          });
-          if (r.ok) return await r.json();
-        } catch {}
-      }
+      if (!token) return { __err: "No Token" };
       try {
-        const r = await fetch(`./${path}?t=${Date.now()}`);
-        if (r.ok) return await r.json();
-      } catch {}
-      return null;
+        const r = await fetch(`https://api.github.com/repos/${repo}/contents/${path}?ref=main`, {
+          headers: {
+            "Authorization": `Bearer ${token}`,
+            "Accept": "application/vnd.github+json"
+          },
+          cache: "no-store"
+        });
+        if (!r.ok) return { __err: `HTTP ${r.status}` };
+        const data = await r.json();
+        if (data.content) {
+          const bytes = Uint8Array.from(atob(data.content.replace(/\s/g, "")), c => c.charCodeAt(0));
+          return JSON.parse(new TextDecoder().decode(bytes));
+        }
+        return { __err: "File > 1MB" };
+      } catch (e) {
+        return { __err: e.message || "Network error" };
+      }
     }
 
     function formatIST(utcStr) {
@@ -170,17 +176,24 @@
         fetchRepoJson("data/shortlisted_posts.json")
       ]);
 
-      // 1. Stock Pill (status.json ya shortlisted_posts.json se)
+      if (s && s.__err) {
+        document.getElementById("queueInfo").textContent = `📦 Stock: Error (${s.__err})`;
+        setPill("pubStatus", "Idle", "wait");
+        return;
+      }
+
+      // 1. Stock Pill
       let stock = s && typeof s.queue_remaining === "number" ? s.queue_remaining : null;
-      if (stock === null && db && Array.isArray(db.posts)) {
+      if (stock === null && db && !db.__err && Array.isArray(db.posts)) {
         stock = db.posts.filter(p => p.status !== "posted" && p.status !== "skipped_no_media").length;
       }
-      document.getElementById("queueInfo").textContent = stock !== null ? `📦 Stock: ${stock} posts` : "📦 Stock: — (Save Token)";
+      document.getElementById("queueInfo").textContent = stock !== null ? `📦 Stock: ${stock} posts` : "📦 Stock: —";
 
       // 2. Last DB Refresh Time
-      document.getElementById("lastRefreshTime").textContent = db && db.last_updated_utc
-        ? formatIST(db.last_updated_utc)
-        : "Not synced yet";
+      document.getElementById("lastRefreshTime").textContent =
+        db && !db.__err && db.last_updated_utc
+          ? formatIST(db.last_updated_utc)
+          : (db && db.__err ? `Error (${db.__err})` : "Not synced yet");
 
       // 3. Create & Post Status
       if (s) {
@@ -191,8 +204,6 @@
         document.getElementById("lastPostText").textContent = s.last_title
           ? `Last: ${s.last_title} (${formatIST(s.updated_at)})`
           : (s.message || "");
-      } else {
-        setPill("pubStatus", "Idle", "wait");
       }
     }
 
