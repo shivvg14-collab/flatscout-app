@@ -102,6 +102,12 @@
       <span>🔄 Fetch & Filter</span>
       <span class="badge">Auto: 1:00 AM IST</span>
     </div>
+    <div class="status-box" style="margin-top:0;">
+      <div class="status-row">
+        <span>Last DB Refresh</span>
+        <span id="lastRefreshTime" style="color:var(--accent);font-weight:600;font-size:0.8rem;">Checking...</span>
+      </div>
+    </div>
     <div class="small" id="syncInfo">Roz raat 1:00 AM IST par apne aap latest Reddit posts scrape aur filter hongi.</div>
     <button id="syncBtn" class="btn btn-secondary" onclick="runFetchAndFilter()">Force Refresh Now</button>
   </div>
@@ -132,34 +138,60 @@
       el.className = "pill " + cls;
     }
 
-    async function loadStatus() {
+    async function fetchRepoJson(path) {
       const repo = getRepo();
       const token = getToken();
-      let s = null;
-
-      try {
-        if (token) {
-          const r = await fetch(`https://api.github.com/repos/${repo}/contents/status.json?t=${Date.now()}`, {
+      if (token) {
+        try {
+          const r = await fetch(`https://api.github.com/repos/${repo}/contents/${path}?t=${Date.now()}`, {
             headers: { "Authorization": `Bearer ${token}`, "Accept": "application/vnd.github.raw+json" }
           });
-          if (r.ok) s = await r.json();
-        }
-        if (!s) {
-          const r = await fetch(`./status.json?t=${Date.now()}`);
-          if (r.ok) s = await r.json();
-        }
-        if (!s) throw new Error();
+          if (r.ok) return await r.json();
+        } catch {}
+      }
+      try {
+        const r = await fetch(`./${path}?t=${Date.now()}`);
+        if (r.ok) return await r.json();
+      } catch {}
+      return null;
+    }
 
-        document.getElementById("queueInfo").textContent = `📦 Stock: ${s.queue_remaining ?? 0} posts`;
-        setPill("pubStatus", s.status === "done" || s.status === "success" ? "Done" : (s.status || "Idle"),
-          (s.status === "done" || s.status === "success") ? "ok" : "wait");
+    function formatIST(utcStr) {
+      if (!utcStr) return "Not synced yet";
+      const iso = utcStr.includes("T") ? utcStr : utcStr.replace(" UTC", "Z").replace(" ", "T");
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return utcStr;
+      return d.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: true }) + " IST";
+    }
+
+    async function loadStatus() {
+      const [s, db] = await Promise.all([
+        fetchRepoJson("status.json"),
+        fetchRepoJson("data/shortlisted_posts.json")
+      ]);
+
+      // 1. Stock Pill (status.json ya shortlisted_posts.json se)
+      let stock = s && typeof s.queue_remaining === "number" ? s.queue_remaining : null;
+      if (stock === null && db && Array.isArray(db.posts)) {
+        stock = db.posts.filter(p => p.status !== "posted" && p.status !== "skipped_no_media").length;
+      }
+      document.getElementById("queueInfo").textContent = stock !== null ? `📦 Stock: ${stock} posts` : "📦 Stock: — (Save Token)";
+
+      // 2. Last DB Refresh Time
+      document.getElementById("lastRefreshTime").textContent = db && db.last_updated_utc
+        ? formatIST(db.last_updated_utc)
+        : "Not synced yet";
+
+      // 3. Create & Post Status
+      if (s) {
+        const isDone = s.status === "done" || s.status === "success";
+        setPill("pubStatus", isDone ? "Done" : (s.status || "Idle"), isDone ? "ok" : "wait");
         setPill("igStatus", s.ig_status || "Not Posted", s.ig_status === "Posted" ? "ok" : "no");
         setPill("ytStatus", s.yt_status || "Not Posted", s.yt_status === "Posted" ? "ok" : "no");
         document.getElementById("lastPostText").textContent = s.last_title
-          ? `Last: ${s.last_title} (${new Date(s.updated_at).toLocaleString()})`
+          ? `Last: ${s.last_title} (${formatIST(s.updated_at)})`
           : (s.message || "");
-      } catch {
-        document.getElementById("queueInfo").textContent = "📦 Stock: — (Save Token)";
+      } else {
         setPill("pubStatus", "Idle", "wait");
       }
     }
