@@ -3,209 +3,231 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FlatScout AI - Agent 1</title>
+  <title>FlatScout Control Panel</title>
   <style>
-    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { margin: 0; padding: 20px; background: #0f172a; color: #f8fafc; display: flex; justify-content: center; min-height: 100vh; }
-    .card { width: 100%; max-width: 420px; background: #1e293b; border-radius: 16px; padding: 22px; height: fit-content; }
-    h1 { margin: 0 0 6px; font-size: 22px; color: #38bdf8; }
-    .sub { margin: 0 0 18px; font-size: 13px; color: #94a3b8; }
-    label { display: block; font-size: 13px; color: #cbd5e1; margin: 14px 0 6px; }
-    input { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; font-size: 14px; }
-    .section-title { font-size: 12px; text-transform: uppercase; letter-spacing: 0.6px; color: #38bdf8; margin: 20px 0 8px; font-weight: 700; }
-    .btn { width: 100%; margin-top: 10px; padding: 14px; border: none; border-radius: 12px; background: #0284c7; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
-    .btn:disabled { background: #475569; cursor: not-allowed; }
-    .btn-sec { width: 100%; margin-top: 10px; padding: 10px; border: 1px solid #334155; border-radius: 10px; background: transparent; color: #cbd5e1; font-size: 13px; cursor: pointer; }
-    .btn-hold { width: 100%; margin-top: 10px; padding: 12px; border: 1px dashed #334155; border-radius: 10px; background: #0f172a; color: #64748b; font-size: 13px; cursor: not-allowed; }
-    .status-box { margin-top: 18px; padding: 14px; border-radius: 12px; background: #0f172a; border: 1px solid #334155; font-size: 13px; line-height: 1.5; display: none; }
-    .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; margin-bottom: 6px; }
-    .b-yellow { background: #854d0e; color: #fef08a; }
-    .b-green { background: #166534; color: #bbf7d0; }
-    .b-red { background: #991b1b; color: #fecaca; }
-    .meta { color: #94a3b8; font-size: 12px; margin-top: 6px; white-space: pre-line; }
-    a.log-link { color: #38bdf8; text-decoration: none; font-weight: 600; display: inline-block; margin-top: 8px; }
+    :root { --bg: #0f172a; --card: #1e293b; --border: #334155; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --green: #22c55e; --red: #ef4444; --amber: #f59e0b; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; max-width: 520px; margin-inline: auto; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .header h1 { font-size: 1.25rem; margin: 0; }
+    .header span { font-size: 0.78rem; color: var(--muted); }
+    .icon-btn { background: var(--card); border: 1px solid var(--border); color: var(--text); padding: 8px 12px; border-radius: 10px; cursor: pointer; font-size: 0.85rem; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px; margin-bottom: 16px; }
+    .card-title { display: flex; justify-content: space-between; align-items: center; margin: 0 0 14px; font-size: 1.05rem; font-weight: 600; }
+    .badge { font-size: 0.72rem; padding: 4px 10px; border-radius: 999px; background: #0ea5e922; color: var(--accent); border: 1px solid #0ea5e944; }
+    label { display: block; font-size: 0.82rem; color: var(--muted); margin: 12px 0 6px; }
+    select, input { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 0.95rem; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .btn { width: 100%; margin-top: 16px; padding: 13px; border: none; border-radius: 12px; font-size: 0.95rem; font-weight: 600; cursor: pointer; transition: 0.2s; }
+    .btn-primary { background: var(--accent); color: #0f172a; }
+    .btn-secondary { background: #334155; color: var(--text); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .status-box { margin-top: 16px; padding: 14px; border-radius: 12px; background: var(--bg); border: 1px solid var(--border); font-size: 0.88rem; }
+    .status-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid #1e293b; }
+    .status-row:last-child { border-bottom: none; }
+    .pill { padding: 3px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 600; }
+    .ok { background: #22c55e22; color: var(--green); }
+    .no { background: #ef444422; color: var(--red); }
+    .wait { background: #f59e0b22; color: var(--amber); }
+    .hidden { display: none; }
+    .small { font-size: 0.76rem; color: var(--muted); margin-top: 8px; line-height: 1.4; }
   </style>
 </head>
 <body>
+  <div class="header">
+    <div>
+      <h1>@flatscout.ggn</h1>
+      <span id="queueInfo">Loading queue...</span>
+    </div>
+    <button class="icon-btn" onclick="toggleSettings()">⚙️ Token</button>
+  </div>
+
+  <!-- Settings Box -->
+  <div id="settingsCard" class="card hidden">
+    <div class="card-title">GitHub Connection</div>
+    <label>Repository (owner/repo)</label>
+    <input id="repoInput" value="shivvg14-collab/flatscout-bot" />
+    <label>GitHub Personal Access Token (workflow scope)</label>
+    <input id="tokenInput" type="password" placeholder="ghp_xxxxxxxxxxxx" />
+    <button class="btn btn-primary" onclick="saveSettings()">Save Settings</button>
+    <div class="small">Token sirf aapke browser mein save hota hai, repo mein nahi.</div>
+  </div>
+
+  <!-- Create & Post (Agent 3) -->
   <div class="card">
-    <h1>FlatScout AI</h1>
-    <p class="sub">@flatscout.ggn Multi-Agent Controller</p>
+    <div class="card-title">
+      <span>🎬 Create & Post</span>
+      <span class="badge" id="runStateBadge">Idle</span>
+    </div>
 
-    <label for="token">GitHub Token (PAT)</label>
-    <input type="password" id="token" placeholder="github_pat_..." />
+    <label>Media Mode</label>
+    <select id="mediaMode" onchange="toggleMinPhotos()">
+      <option value="videos_and_photos">Videos + Photos (Dono)</option>
+      <option value="videos_only">Videos Only</option>
+      <option value="photos_only">Photos Only</option>
+    </select>
 
-    <div class="section-title">Agent 1 — Reddit Data Collector</div>
-    <button type="button" class="btn" id="agent1Btn">Run Agent 1 (Scrape Reddit)</button>
-    <button type="button" class="btn-sec" id="statusBtn">Check Agent 1 Status & DB</button>
+    <div class="row">
+      <div id="minPhotosWrap">
+        <label>Min Photos</label>
+        <input id="minPhotos" type="number" min="2" max="10" value="4" />
+      </div>
+      <div>
+        <label>Reels Count</label>
+        <input id="videoCount" type="number" min="1" max="5" value="1" />
+      </div>
+    </div>
 
-    <div class="section-title" style="color:#64748b;">Other Agents (On Hold)</div>
-    <button type="button" class="btn-hold" disabled>Agent 2: Reel Generator & Poster (Paused)</button>
+    <button id="postBtn" class="btn btn-primary" onclick="runCreateAndPost()">Run Create & Post</button>
 
-    <div class="status-box" id="statusBox">
-      <div id="statusBadge"></div>
-      <div id="stepText"></div>
-      <div class="meta" id="metaText"></div>
-      <a class="log-link" id="logLink" href="#" target="_blank" style="display:none;">GitHub Logs Dekhein &rarr;</a>
+    <div class="status-box">
+      <div class="status-row">
+        <span>Status</span>
+        <span id="pubStatus" class="pill wait">Checking...</span>
+      </div>
+      <div class="status-row">
+        <span>Instagram</span>
+        <span id="igStatus" class="pill no">—</span>
+      </div>
+      <div class="status-row">
+        <span>YouTube</span>
+        <span id="ytStatus" class="pill no">—</span>
+      </div>
+      <div class="small" id="lastPostText"></div>
     </div>
   </div>
 
+  <!-- Fetch & Filter (Agent 1 & 2) -->
+  <div class="card">
+    <div class="card-title">
+      <span>🔄 Fetch & Filter</span>
+      <span class="badge">Auto: 1:00 AM IST</span>
+    </div>
+    <div class="small" id="syncInfo">Roz raat 1:00 AM IST par apne aap latest Reddit posts scrape aur filter hongi.</div>
+    <button id="syncBtn" class="btn btn-secondary" onclick="runFetchAndFilter()">Force Refresh Now</button>
+  </div>
+
   <script>
-    const OWNER = "shivvg14-collab";
-    const REPO = "flatscout-bot";
-    const WORKFLOW = "agent1.yml";
-    let pollTimer = null;
-    let triggerTime = 0;
-    let currentRunId = null;
+    const getRepo = () => localStorage.getItem("fs_repo") || "shivvg14-collab/flatscout-bot";
+    const getToken = () => localStorage.getItem("fs_token") || "";
 
-    const tokenInput = document.getElementById("token");
-    const agent1Btn = document.getElementById("agent1Btn");
-    const statusBtn = document.getElementById("statusBtn");
-
-    try {
-      const saved = localStorage.getItem("fs_pat");
-      if (saved) tokenInput.value = saved;
-      tokenInput.addEventListener("input", () => localStorage.setItem("fs_pat", tokenInput.value.trim()));
-    } catch (e) {}
-
-    function showStatus(cls, badge, step, meta, url) {
-      document.getElementById("statusBox").style.display = "block";
-      document.getElementById("statusBadge").innerHTML = `<span class="badge ${cls}">${badge}</span>`;
-      document.getElementById("stepText").textContent = step;
-      document.getElementById("metaText").textContent = meta || "";
-      const link = document.getElementById("logLink");
-      if (url) { link.href = url; link.style.display = "inline-block"; }
-      else { link.style.display = "none"; }
+    function toggleSettings() {
+      document.getElementById("settingsCard").classList.toggle("hidden");
     }
 
-    async function fetchDatabaseSummary(token) {
+    function saveSettings() {
+      localStorage.setItem("fs_repo", document.getElementById("repoInput").value.trim());
+      localStorage.setItem("fs_token", document.getElementById("tokenInput").value.trim());
+      toggleSettings();
+      loadStatus();
+    }
+
+    function toggleMinPhotos() {
+      const mode = document.getElementById("mediaMode").value;
+      document.getElementById("minPhotosWrap").classList.toggle("hidden", mode === "videos_only");
+    }
+
+    function setPill(elId, text, cls) {
+      const el = document.getElementById(elId);
+      el.textContent = text;
+      el.className = "pill " + cls;
+    }
+
+    async function loadStatus() {
+      const repo = getRepo();
       try {
-        const res = await fetch(
-          `https://api.github.com/repos/${OWNER}/${REPO}/contents/data/reddit_posts.json?ref=main&t=${Date.now()}`,
-          { headers: { "Authorization": `Bearer ${token}`, "Accept": "application/vnd.github+json" }, cache: "no-store" }
-        );
-        if (!res.ok) return null;
-        const data = await res.json();
-        const bytes = Uint8Array.from(atob(data.content.replace(/\n/g, "")), c => c.charCodeAt(0));
-        return JSON.parse(new TextDecoder().decode(bytes));
-      } catch (e) {
-        return null;
+        const res = await fetch(`https://raw.githubusercontent.com/${repo}/main/status.json?t=${Date.now()}`);
+        if (!res.ok) throw new Error();
+        const s = await res.json();
+
+        document.getElementById("queueInfo").textContent = `Queue: ${s.queue_remaining ?? "?"} shortlisted posts`;
+        setPill("pubStatus", s.status === "done" || s.status === "success" ? "Done" : (s.status || "Idle"),
+          (s.status === "done" || s.status === "success") ? "ok" : "wait");
+        setPill("igStatus", s.ig_status || "Not Posted", s.ig_status === "Posted" ? "ok" : "no");
+        setPill("ytStatus", s.yt_status || "Not Posted", s.yt_status === "Posted" ? "ok" : "no");
+        document.getElementById("lastPostText").textContent = s.last_title
+          ? `Last: ${s.last_title} (${new Date(s.updated_at).toLocaleString()})`
+          : (s.message || "");
+      } catch {
+        document.getElementById("queueInfo").textContent = "Ready";
+        setPill("pubStatus", "Idle", "wait");
       }
     }
 
-    async function startAgent1() {
-      const token = tokenInput.value.trim();
-      if (!token) { showStatus("b-red", "Missing Token", "Pehle apna GitHub Token (PAT) paste karein.", "", ""); return; }
+    async function triggerWorkflow(workflowFile, inputs = {}) {
+      const token = getToken();
+      if (!token) {
+        alert("Pehle ⚙️ Token par click karke apna GitHub PAT save karo.");
+        toggleSettings();
+        return false;
+      }
+      const res = await fetch(`https://api.github.com/repos/${getRepo()}/actions/workflows/${workflowFile}/dispatches`, {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${token}`,
+          "Accept": "application/vnd.github+json",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ ref: "main", inputs })
+      });
+      if (!res.ok) {
+        alert("Trigger failed (" + res.status + "). Token permission check karo.");
+        return false;
+      }
+      return true;
+    }
 
-      if (pollTimer) clearInterval(pollTimer);
-      triggerTime = Date.now();
-      currentRunId = null;
+    async function pollWorkflow(workflowFile, btnId, badgeId) {
+      const token = getToken();
+      const btn = document.getElementById(btnId);
+      const badge = document.getElementById(badgeId);
+      btn.disabled = true;
+      if (badge) badge.textContent = "Running...";
 
-      agent1Btn.disabled = true;
-      agent1Btn.textContent = "Starting Agent 1...";
-      showStatus("b-yellow", "Triggering", "GitHub Cloud par Agent 1 start kar raha hoon...", "", "");
+      for (let i = 0; i < 40; i++) {
+        await new Promise(r => setTimeout(r, 6000));
+        try {
+          const res = await fetch(`https://api.github.com/repos/${getRepo()}/actions/workflows/${workflowFile}/runs?per_page=1`, {
+            headers: { "Authorization": `Bearer ${token}`, "Accept": "application/vnd.github+json" }
+          });
+          const data = await res.json();
+          const run = data.workflow_runs && data.workflow_runs[0];
+          if (run && run.status === "completed") {
+            if (badge) badge.textContent = run.conclusion === "success" ? "Done" : "Failed";
+            break;
+          }
+        } catch {}
+      }
+      btn.disabled = false;
+      loadStatus();
+    }
 
-      try {
-        const res = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/actions/workflows/${WORKFLOW}/dispatches`, {
-          method: "POST",
-          headers: {
-            "Authorization": `Bearer ${token}`,
-            "Accept": "application/vnd.github+json",
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({ ref: "main" })
-        });
-
-        if (!res.ok) {
-          const err = await res.text();
-          showStatus("b-red", "Error " + res.status, "Agent 1 start nahi hua. Token ya agent1.yml check karein.", err, "");
-        } else {
-          showStatus("b-yellow", "Queued", "Agent 1 start ho gaya! Live progress check kar raha hoon...", "", "");
-          setTimeout(() => {
-            checkStatus(true);
-            pollTimer = setInterval(() => checkStatus(true), 5000);
-          }, 4000);
-        }
-      } catch (e) {
-        showStatus("b-red", "Network Error", e.message, "", "");
-      } finally {
-        agent1Btn.disabled = false;
-        agent1Btn.textContent = "Run Agent 1 (Scrape Reddit)";
+    async function runCreateAndPost() {
+      const mode = document.getElementById("mediaMode").value;
+      const inputs = {
+        media_mode: mode,
+        video_count: document.getElementById("videoCount").value || "1",
+        min_photos: mode === "videos_only" ? "4" : (document.getElementById("minPhotos").value || "4")
+      };
+      setPill("pubStatus", "Starting...", "wait");
+      if (await triggerWorkflow("create_and_post.yml", inputs)) {
+        pollWorkflow("create_and_post.yml", "postBtn", "runStateBadge");
       }
     }
 
-    async function checkStatus(onlyCurrent = false) {
-      const token = tokenInput.value.trim();
-      if (!token) { showStatus("b-red", "Missing Token", "Pehle apna GitHub Token (PAT) paste karein.", "", ""); return; }
-
-      if (!onlyCurrent) {
-        if (pollTimer) clearInterval(pollTimer);
-        showStatus("b-yellow", "Checking", "Agent 1 ka latest status la raha hoon...", "", "");
-      }
-
-      try {
-        const headers = { "Authorization": `Bearer ${token}`, "Accept": "application/vnd.github+json" };
-        const r1 = await fetch(
-          `https://api.github.com/repos/${OWNER}/${REPO}/actions/workflows/${WORKFLOW}/runs?per_page=5&t=${Date.now()}`,
-          { headers, cache: "no-store" }
-        );
-        const d1 = await r1.json();
-        const runs = d1.workflow_runs || [];
-
-        let run = null;
-        if (onlyCurrent) {
-          if (currentRunId) {
-            run = runs.find(r => r.id === currentRunId);
-          } else {
-            run = runs.find(r => new Date(r.created_at).getTime() >= triggerTime - 15000);
-            if (run) currentRunId = run.id;
-          }
-          if (!run) {
-            showStatus("b-yellow", "Queued", "Agent 1 queue mein lag raha hai... (Auto-refreshing)", "", "");
-            return;
-          }
-        } else {
-          run = runs[0];
-          if (!run) { showStatus("b-yellow", "No Runs", "Agent 1 abhi tak run nahi hua hai.", "", ""); return; }
-        }
-
-        const startedAt = new Date(run.created_at).toLocaleTimeString();
-        let stepMsg = "Preparing runner...";
-        const r2 = await fetch(run.jobs_url, { headers, cache: "no-store" });
-        const d2 = await r2.json();
-        const job = d2.jobs && d2.jobs[0];
-        if (job && job.steps) {
-          const active = job.steps.find(s => s.status === "in_progress");
-          const failed = job.steps.find(s => s.conclusion === "failure");
-          if (active) stepMsg = "Abhi chal raha hai: " + active.name;
-          else if (failed) stepMsg = "Fail hua step: " + failed.name;
-          else if (run.status === "completed") stepMsg = "Scraping complete ho gayi!";
-        }
-
-        if (run.status === "completed") {
-          if (pollTimer) clearInterval(pollTimer);
-          if (run.conclusion === "success") {
-            const db = await fetchDatabaseSummary(token);
-            let meta = `Run #${run.run_number} • Started at ${startedAt}`;
-            if (db && db.run_summary) {
-              const lines = Object.entries(db.run_summary).map(
-                ([sub, info]) => `r/${sub}: ${info.fetched} fetched (+${info.new_added} new) via ${info.source}`
-              );
-              meta += `\nTotal DB Posts: ${db.total_posts}\n` + lines.join("\n");
-            }
-            showStatus("b-green", "Success", "Agent 1 ne Reddit data update kar diya!", meta, run.html_url);
-          } else {
-            showStatus("b-red", run.conclusion || "Failed", stepMsg, `Run #${run.run_number} • Started at ${startedAt}`, run.html_url);
-          }
-        } else {
-          showStatus("b-yellow", run.status.replace("_", " "), stepMsg, `Run #${run.run_number} • Started at ${startedAt} (Auto-refreshing...)`, run.html_url);
-        }
-      } catch (e) {
-        showStatus("b-red", "Error", "Status nahi aaya: " + e.message, "", "");
+    async function runFetchAndFilter() {
+      document.getElementById("syncInfo").textContent = "Force Refresh chal raha hai (Fetch → Filter)...";
+      if (await triggerWorkflow("fetch_and_filter.yml")) {
+        await pollWorkflow("fetch_and_filter.yml", "syncBtn", null);
+        document.getElementById("syncInfo").textContent = "Database refreshed! Auto-sync daily 1:00 AM IST.";
       }
     }
 
-    agent1Btn.addEventListener("click", startAgent1);
-    statusBtn.addEventListener("click", () => checkStatus(false));
+    // Init
+    document.getElementById("repoInput").value = getRepo();
+    document.getElementById("tokenInput").value = getToken();
+    toggleMinPhotos();
+    loadStatus();
   </script>
 </body>
 </html>
