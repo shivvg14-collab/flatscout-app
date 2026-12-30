@@ -17,6 +17,9 @@
     label { display: block; font-size: 0.82rem; color: var(--muted); margin: 12px 0 6px; }
     select, input { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 0.95rem; }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .search-row { display: flex; gap: 8px; }
+    .search-row input { flex: 1; }
+    .search-row button { margin-top: 0; width: auto; padding: 0 16px; }
     .btn { width: 100%; margin-top: 16px; padding: 13px; border: none; border-radius: 12px; font-size: 0.95rem; font-weight: 600; cursor: pointer; transition: 0.2s; }
     .btn-primary { background: var(--accent); color: #0f172a; }
     .btn-secondary { background: #334155; color: var(--text); }
@@ -29,7 +32,15 @@
     .no { background: #ef444422; color: var(--red); }
     .wait { background: #f59e0b22; color: var(--amber); }
     .hidden { display: none; }
-    .small { font-size: 0.76rem; color: var(--muted); margin-top: 8px; line-height: 1.4; }
+    .small { font-size: 0.76rem; color: var(--muted); margin-top: 8px; line-height: 1.45; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .chip { background: var(--bg); border: 1px solid var(--border); color: var(--accent); padding: 4px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 600; cursor: pointer; }
+    .trace-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .action-link { display: inline-block; text-decoration: none; padding: 7px 12px; border-radius: 8px; font-size: 0.8rem; font-weight: 600; }
+    .link-call { background: #22c55e22; color: var(--green); border: 1px solid #22c55e44; }
+    .link-wa { background: #10b98122; color: #34d399; border: 1px solid #10b98144; }
+    .link-reddit { background: #38bdf822; color: var(--accent); border: 1px solid #38bdf844; }
+    .trace-body { margin-top: 10px; max-height: 180px; overflow-y: auto; white-space: pre-wrap; font-size: 0.8rem; color: #cbd5e1; background: #0b1220; padding: 10px; border-radius: 8px; border: 1px solid #1e293b; }
   </style>
 </head>
 <body>
@@ -46,10 +57,24 @@
     <div class="card-title">GitHub Connection</div>
     <label>Repository (owner/repo)</label>
     <input id="repoInput" value="shivvg14-collab/flatscout-bot" />
-    <label>GitHub Personal Access Token (Fine-grained / Classic)</label>
-    <input id="tokenInput" type="password" placeholder="github_pat_... / ghp_..." />
+    <label>GitHub Personal Access Token (Classic / Fine-grained)</label>
+    <input id="tokenInput" type="password" placeholder="ghp_... / github_pat_..." />
     <button class="btn btn-primary" onclick="saveSettings()">Save Settings</button>
     <div class="small">Token sirf aapke browser mein save hota hai, repo mein nahi.</div>
+  </div>
+
+  <!-- Trace Property Code -->
+  <div class="card">
+    <div class="card-title">
+      <span>🔍 Trace Property Code</span>
+      <span class="badge" id="codedCountBadge">FS-37+</span>
+    </div>
+    <div class="search-row">
+      <input id="traceInput" placeholder="FS-37, 37, ya Sector 43..." onkeydown="if(event.key==='Enter') traceProperty()" />
+      <button class="btn btn-primary" onclick="traceProperty()">Trace</button>
+    </div>
+    <div id="recentCodes" class="chips"></div>
+    <div id="traceResult" class="status-box hidden"></div>
   </div>
 
   <!-- Create & Post -->
@@ -115,6 +140,15 @@
   <script>
     const getRepo = () => localStorage.getItem("fs_repo") || "shivvg14-collab/flatscout-bot";
     const getToken = () => localStorage.getItem("fs_token") || "";
+    let cachedDb = null;
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
 
     function toggleSettings() {
       document.getElementById("settingsCard").classList.toggle("hidden");
@@ -170,11 +204,92 @@
       return d.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: true }) + " IST";
     }
 
+    function renderRecentCodes() {
+      const wrap = document.getElementById("recentCodes");
+      const badge = document.getElementById("codedCountBadge");
+      if (!cachedDb || !Array.isArray(cachedDb.posts)) return;
+
+      const coded = cachedDb.posts
+        .filter(p => p.property_code)
+        .sort((a, b) => (b.posted_at_utc || "").localeCompare(a.posted_at_utc || ""));
+
+      badge.textContent = coded.length ? `${coded.length} Coded` : "Starts FS-37";
+      wrap.innerHTML = coded.slice(0, 6).map(p =>
+        `<span class="chip" onclick="quickTrace('${escapeHtml(p.property_code)}')">${escapeHtml(p.property_code)}</span>`
+      ).join("");
+    }
+
+    function quickTrace(code) {
+      document.getElementById("traceInput").value = code;
+      traceProperty();
+    }
+
+    async function traceProperty() {
+      const qRaw = document.getElementById("traceInput").value.trim();
+      const box = document.getElementById("traceResult");
+      if (!qRaw) return;
+
+      if (!cachedDb) {
+        const db = await fetchRepoJson("data/shortlisted_posts.json");
+        if (db && !db.__err) cachedDb = db;
+      }
+      if (!cachedDb || !Array.isArray(cachedDb.posts)) {
+        box.classList.remove("hidden");
+        box.innerHTML = `<div class="small" style="margin-top:0;color:var(--red);">Database load nahi ho paya. Token check karo.</div>`;
+        return;
+      }
+
+      const q = qRaw.toLowerCase();
+      const normalizedCode = /^\d+$/.test(q) ? `fs-${q}` : q;
+
+      let match = cachedDb.posts.find(p => (p.property_code || "").toLowerCase() === normalizedCode);
+      if (!match) {
+        match = cachedDb.posts.find(p =>
+          (p.property_code || "").toLowerCase().includes(q) ||
+          (p.title || "").toLowerCase().includes(q) ||
+          (p.seo_title || "").toLowerCase().includes(q)
+        );
+      }
+
+      box.classList.remove("hidden");
+      if (!match) {
+        box.innerHTML = `<div class="small" style="margin-top:0;color:var(--amber);">"${escapeHtml(qRaw)}" se koi listing nahi mili.</div>`;
+        return;
+      }
+
+      const phones = Array.isArray(match.extracted_phones) ? match.extracted_phones : [];
+      const permalink = match.permalink || (match.id ? `https://www.reddit.com/comments/${match.id}/` : "");
+      const phoneBtns = phones.length
+        ? phones.map(num => `
+            <a class="action-link link-call" href="tel:+91${escapeHtml(num)}">📞 ${escapeHtml(num)}</a>
+            <a class="action-link link-wa" target="_blank" href="https://wa.me/91${escapeHtml(num)}">💬 WhatsApp</a>
+          `).join("")
+        : `<span class="small" style="margin-top:4px;display:block;">Post mein phone number nahi tha — Reddit link se OP ko DM karo.</span>`;
+
+      box.innerHTML = `
+        <div class="status-row" style="padding-top:0;">
+          <span class="badge">${escapeHtml(match.property_code || "No Code")}</span>
+          <span class="small" style="margin-top:0;">${escapeHtml(formatIST(match.posted_at_utc || match.created_date || ""))}</span>
+        </div>
+        <div style="font-weight:600;margin-top:8px;line-height:1.35;">${escapeHtml(match.title || match.seo_title || "Untitled")}</div>
+        <div class="trace-actions">
+          ${phoneBtns}
+          ${permalink ? `<a class="action-link link-reddit" target="_blank" href="${escapeHtml(permalink)}">🔗 Reddit Post</a>` : ""}
+        </div>
+        ${match.selftext ? `<div class="trace-body">${escapeHtml(match.selftext)}</div>` : ""}
+      `;
+    }
+
     async function loadStatus() {
       const [s, db] = await Promise.all([
         fetchRepoJson("status.json"),
         fetchRepoJson("data/shortlisted_posts.json")
       ]);
+
+      if (db && !db.__err) {
+        cachedDb = db;
+        renderRecentCodes();
+      }
 
       if (s && s.__err) {
         document.getElementById("queueInfo").textContent = `📦 Stock: Error (${s.__err})`;
@@ -182,27 +297,25 @@
         return;
       }
 
-      // 1. Stock Pill
       let stock = s && typeof s.queue_remaining === "number" ? s.queue_remaining : null;
       if (stock === null && db && !db.__err && Array.isArray(db.posts)) {
         stock = db.posts.filter(p => p.status !== "posted" && p.status !== "skipped_no_media").length;
       }
       document.getElementById("queueInfo").textContent = stock !== null ? `📦 Stock: ${stock} posts` : "📦 Stock: —";
 
-      // 2. Last DB Refresh Time
       document.getElementById("lastRefreshTime").textContent =
         db && !db.__err && db.last_updated_utc
           ? formatIST(db.last_updated_utc)
           : (db && db.__err ? `Error (${db.__err})` : "Not synced yet");
 
-      // 3. Create & Post Status
       if (s) {
         const isDone = s.status === "done" || s.status === "success";
         setPill("pubStatus", isDone ? "Done" : (s.status || "Idle"), isDone ? "ok" : "wait");
         setPill("igStatus", s.ig_status || "Not Posted", s.ig_status === "Posted" ? "ok" : "no");
         setPill("ytStatus", s.yt_status || "Not Posted", s.yt_status === "Posted" ? "ok" : "no");
+        const codeTag = s.last_code ? `[${s.last_code}] ` : "";
         document.getElementById("lastPostText").textContent = s.last_title
-          ? `Last: ${s.last_title} (${formatIST(s.updated_at)})`
+          ? `Last: ${codeTag}${s.last_title} (${formatIST(s.updated_at)})`
           : (s.message || "");
       }
     }
