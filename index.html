@@ -40,7 +40,17 @@
     .link-call { background: #22c55e22; color: var(--green); border: 1px solid #22c55e44; }
     .link-wa { background: #10b98122; color: #34d399; border: 1px solid #10b98144; }
     .link-reddit { background: #38bdf822; color: var(--accent); border: 1px solid #38bdf844; }
+    .link-social { background: #a855f722; color: #c084fc; border: 1px solid #a855f744; }
     .trace-body { margin-top: 10px; max-height: 180px; overflow-y: auto; white-space: pre-wrap; font-size: 0.8rem; color: #cbd5e1; background: #0b1220; padding: 10px; border-radius: 8px; border: 1px solid #1e293b; }
+    .sub-form { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 8px; }
+    .sub-list { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .sub-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 11px; border-radius: 10px; background: var(--bg); border: 1px solid var(--border); }
+    .sub-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+    .sub-name { font-size: 0.88rem; font-weight: 600; word-break: break-all; }
+    .sub-actions { display: flex; gap: 6px; flex-shrink: 0; }
+    .mini-btn { background: #334155; border: 1px solid var(--border); color: var(--text); padding: 5px 9px; border-radius: 8px; font-size: 0.74rem; font-weight: 600; cursor: pointer; }
+    .mini-btn-del { background: #ef444422; border-color: #ef444444; color: var(--red); }
+    .mini-btn:disabled { opacity: 0.5; cursor: not-allowed; }
   </style>
 </head>
 <body>
@@ -60,7 +70,7 @@
     <label>GitHub Personal Access Token (Classic / Fine-grained)</label>
     <input id="tokenInput" type="password" placeholder="ghp_... / github_pat_..." />
     <button class="btn btn-primary" onclick="saveSettings()">Save Settings</button>
-    <div class="small">Token sirf aapke browser mein save hota hai, repo mein nahi.</div>
+    <div class="small">Token sirf aapke browser mein save hota hai, repo mein nahi. Subreddit edit karne ke liye token mein <b>Contents: Read &amp; Write</b> permission honi chahiye.</div>
   </div>
 
   <!-- Trace Property Code -->
@@ -80,7 +90,7 @@
   <!-- Create & Post -->
   <div class="card">
     <div class="card-title">
-      <span>🎬 Create & Post</span>
+      <span>🎬 Create &amp; Post</span>
       <span class="badge" id="runStateBadge">Idle</span>
     </div>
 
@@ -102,7 +112,7 @@
       </div>
     </div>
 
-    <button id="postBtn" class="btn btn-primary" onclick="runCreateAndPost()">Run Create & Post</button>
+    <button id="postBtn" class="btn btn-primary" onclick="runCreateAndPost()">Run Create &amp; Post</button>
 
     <div class="status-box">
       <div class="status-row">
@@ -124,7 +134,7 @@
   <!-- Fetch & Filter -->
   <div class="card">
     <div class="card-title">
-      <span>🔄 Fetch & Filter</span>
+      <span>🔄 Fetch &amp; Filter</span>
       <span class="badge">Auto: 1:00 AM IST</span>
     </div>
     <div class="status-box" style="margin-top:0;">
@@ -137,10 +147,41 @@
     <button id="syncBtn" class="btn btn-secondary" onclick="runFetchAndFilter()">Force Refresh Now</button>
   </div>
 
+  <!-- Subreddit Manager -->
+  <div class="card">
+    <div class="card-title">
+      <span>📡 Subreddit Manager</span>
+      <span class="badge" id="subCountBadge">Loading...</span>
+    </div>
+
+    <label style="margin-top:0;">Naya Subreddit Add Karo</label>
+    <input id="newSubInput" placeholder="Jaise: GurgaonRent ya r/gurgaon" onkeydown="if(event.key==='Enter') addSubreddit()" />
+
+    <div class="sub-form">
+      <select id="newSubCategory">
+        <option value="dedicated">Dedicated Gurgaon (Seedha Rental)</option>
+        <option value="strict">Strict Filter (Gurgaon + Rent Gate)</option>
+      </select>
+      <button id="addSubBtn" class="btn btn-primary" style="margin-top:0;width:auto;padding:0 18px;" onclick="addSubreddit()">+ Add</button>
+    </div>
+
+    <div id="subList" class="sub-list"></div>
+    <div class="small" id="subStatusMsg">Dedicated = sirf Gurgaon rental subs. Strict = general/multi-city subs (city + rent verify hota hai).</div>
+  </div>
+
   <script>
     const getRepo = () => localStorage.getItem("fs_repo") || "shivvg14-collab/flatscout-bot";
     const getToken = () => localStorage.getItem("fs_token") || "";
+    const TERMINAL_STATUSES = new Set(["posted", "skipped_no_media", "skipped_few_photos", "skipped_duplicate", "expired"]);
+    const DEFAULT_SUBREDDITS = {
+      dedicated: ["GurugramRentals", "GurgaonRent"],
+      strict: ["propertywale"]
+    };
+
     let cachedDb = null;
+    let subConfig = { dedicated: [...DEFAULT_SUBREDDITS.dedicated], strict: [...DEFAULT_SUBREDDITS.strict] };
+    let subConfigSha = null;
+    let subBusy = false;
 
     function escapeHtml(str) {
       return String(str || "")
@@ -148,6 +189,13 @@
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;");
+    }
+
+    function encodeBase64Utf8(str) {
+      const bytes = new TextEncoder().encode(str);
+      let bin = "";
+      bytes.forEach(b => { bin += String.fromCharCode(b); });
+      return btoa(bin);
     }
 
     function toggleSettings() {
@@ -159,6 +207,7 @@
       localStorage.setItem("fs_token", document.getElementById("tokenInput").value.trim());
       toggleSettings();
       loadStatus();
+      loadSubreddits();
     }
 
     function toggleMinPhotos() {
@@ -172,7 +221,7 @@
       el.className = "pill " + cls;
     }
 
-    async function fetchRepoJson(path) {
+    async function fetchRepoFile(path) {
       const repo = getRepo();
       const token = getToken();
       if (!token) return { __err: "No Token" };
@@ -184,16 +233,24 @@
           },
           cache: "no-store"
         });
+        if (r.status === 404) return { __notFound: true };
         if (!r.ok) return { __err: `HTTP ${r.status}` };
         const data = await r.json();
         if (data.content) {
           const bytes = Uint8Array.from(atob(data.content.replace(/\s/g, "")), c => c.charCodeAt(0));
-          return JSON.parse(new TextDecoder().decode(bytes));
+          return { json: JSON.parse(new TextDecoder().decode(bytes)), sha: data.sha };
         }
         return { __err: "File > 1MB" };
       } catch (e) {
         return { __err: e.message || "Network error" };
       }
+    }
+
+    async function fetchRepoJson(path) {
+      const res = await fetchRepoFile(path);
+      if (res.__err) return { __err: res.__err };
+      if (res.__notFound) return { __err: "HTTP 404" };
+      return res.json;
     }
 
     function formatIST(utcStr) {
@@ -204,6 +261,193 @@
       return d.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: true }) + " IST";
     }
 
+    // --- SUBREDDIT MANAGER ---
+    function cleanSubredditName(raw) {
+      return String(raw || "")
+        .trim()
+        .replace(/^https?:\/\/(www\.|old\.)?reddit\.com\/r\//i, "")
+        .replace(/^\/?r\//i, "")
+        .split("/")[0]
+        .trim();
+    }
+
+    function renderSubreddits() {
+      const listEl = document.getElementById("subList");
+      const badgeEl = document.getElementById("subCountBadge");
+      const ded = subConfig.dedicated || [];
+      const str = subConfig.strict || [];
+      const total = ded.length + str.length;
+
+      badgeEl.textContent = `${total} Active`;
+
+      const rows = [
+        ...ded.map(name => ({ name, cat: "dedicated" })),
+        ...str.map(name => ({ name, cat: "strict" }))
+      ];
+
+      if (!rows.length) {
+        listEl.innerHTML = `<div class="small" style="margin-top:0;">Koi subreddit selected nahi hai. Upar se add karo.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = rows.map(item => {
+        const isDed = item.cat === "dedicated";
+        const pillCls = isDed ? "ok" : "wait";
+        const pillTxt = isDed ? "Dedicated" : "Strict";
+        const nextCat = isDed ? "strict" : "dedicated";
+        const switchLabel = isDed ? "→ Strict" : "→ Dedicated";
+        return `
+          <div class="sub-item">
+            <div class="sub-left">
+              <span class="sub-name">r/${escapeHtml(item.name)}</span>
+              <span class="pill ${pillCls}">${pillTxt}</span>
+            </div>
+            <div class="sub-actions">
+              <button class="mini-btn" ${subBusy ? "disabled" : ""} onclick="switchSubreddit('${escapeHtml(item.name)}', '${nextCat}')">${switchLabel}</button>
+              <button class="mini-btn mini-btn-del" ${subBusy ? "disabled" : ""} onclick="deleteSubreddit('${escapeHtml(item.name)}')">✕</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function loadSubreddits() {
+      const msgEl = document.getElementById("subStatusMsg");
+      const res = await fetchRepoFile("data/subreddits.json");
+      if (res.json) {
+        subConfig = {
+          dedicated: Array.isArray(res.json.dedicated) ? res.json.dedicated : [],
+          strict: Array.isArray(res.json.strict) ? res.json.strict : []
+        };
+        subConfigSha = res.sha;
+        msgEl.textContent = "Dedicated = sirf Gurgaon rental subs. Strict = general/multi-city subs (city + rent verify hota hai).";
+      } else if (res.__notFound) {
+        subConfig = { dedicated: [...DEFAULT_SUBREDDITS.dedicated], strict: [...DEFAULT_SUBREDDITS.strict] };
+        subConfigSha = null;
+        msgEl.textContent = "Default list dikh rahi hai — pehle Add/Edit par data/subreddits.json repo mein save ho jayegi.";
+      } else {
+        msgEl.textContent = `Subreddit config load nahi hui (${res.__err || "Token check karo"}).`;
+      }
+      renderSubreddits();
+    }
+
+    async function saveSubredditsToGithub(nextConfig, commitMsg) {
+      const token = getToken();
+      if (!token) {
+        alert("Pehle ⚙️ Token par click karke apna GitHub PAT save karo.");
+        toggleSettings();
+        return false;
+      }
+
+      subBusy = true;
+      document.getElementById("addSubBtn").disabled = true;
+      document.getElementById("subStatusMsg").textContent = "GitHub par save ho raha hai...";
+      renderSubreddits();
+
+      try {
+        // Latest SHA check taaki conflict na aaye
+        if (!subConfigSha) {
+          const check = await fetchRepoFile("data/subreddits.json");
+          if (check.sha) subConfigSha = check.sha;
+        }
+
+        const body = {
+          message: commitMsg,
+          content: encodeBase64Utf8(JSON.stringify(nextConfig, null, 2) + "\n"),
+          branch: "main"
+        };
+        if (subConfigSha) body.sha = subConfigSha;
+
+        const r = await fetch(`https://api.github.com/repos/${getRepo()}/contents/data/subreddits.json`, {
+          method: "PUT",
+          headers: {
+            "Authorization": `Bearer ${token}`,
+            "Accept": "application/vnd.github+json",
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify(body)
+        });
+
+        if (!r.ok) {
+          const errTxt = await r.text();
+          alert(`Save failed (HTTP ${r.status}). Token mein 'Contents: Read & Write' permission check karo.\n${errTxt.slice(0, 140)}`);
+          document.getElementById("subStatusMsg").textContent = `Save fail ho gaya (HTTP ${r.status}).`;
+          return false;
+        }
+
+        const saved = await r.json();
+        subConfig = nextConfig;
+        subConfigSha = saved.content && saved.content.sha ? saved.content.sha : null;
+        document.getElementById("subStatusMsg").textContent = "Saved! Agle Fetch & Filter run mein updated subreddits use honge.";
+        return true;
+      } catch (e) {
+        alert("Network error: " + e.message);
+        document.getElementById("subStatusMsg").textContent = "Save karte waqt network error aaya.";
+        return false;
+      } finally {
+        subBusy = false;
+        document.getElementById("addSubBtn").disabled = false;
+        renderSubreddits();
+      }
+    }
+
+    async function addSubreddit() {
+      if (subBusy) return;
+      const input = document.getElementById("newSubInput");
+      const cat = document.getElementById("newSubCategory").value;
+      const clean = cleanSubredditName(input.value);
+
+      if (!/^[A-Za-z0-9_]{2,25}$/.test(clean)) {
+        alert("Valid subreddit naam daalo (sirf letters, numbers, underscore — jaise GurgaonRent).");
+        return;
+      }
+
+      const allLower = [...subConfig.dedicated, ...subConfig.strict].map(s => s.toLowerCase());
+      if (allLower.includes(clean.toLowerCase())) {
+        alert(`r/${clean} already list mein hai! Category badalne ke liye Switch button dabao.`);
+        return;
+      }
+
+      const nextConfig = {
+        dedicated: [...subConfig.dedicated],
+        strict: [...subConfig.strict]
+      };
+      nextConfig[cat].push(clean);
+
+      if (await saveSubredditsToGithub(nextConfig, `Subreddit Manager: Add r/${clean} (${cat})`)) {
+        input.value = "";
+      }
+    }
+
+    async function switchSubreddit(name, targetCat) {
+      if (subBusy) return;
+      const low = name.toLowerCase();
+      const nextConfig = {
+        dedicated: subConfig.dedicated.filter(s => s.toLowerCase() !== low),
+        strict: subConfig.strict.filter(s => s.toLowerCase() !== low)
+      };
+      nextConfig[targetCat].push(name);
+      await saveSubredditsToGithub(nextConfig, `Subreddit Manager: Move r/${name} to ${targetCat}`);
+    }
+
+    async function deleteSubreddit(name) {
+      if (subBusy) return;
+      const total = subConfig.dedicated.length + subConfig.strict.length;
+      if (total <= 1) {
+        alert("Kam se kam 1 subreddit active rehna chahiye.");
+        return;
+      }
+      if (!confirm(`r/${name} ko list se hatana hai?`)) return;
+
+      const low = name.toLowerCase();
+      const nextConfig = {
+        dedicated: subConfig.dedicated.filter(s => s.toLowerCase() !== low),
+        strict: subConfig.strict.filter(s => s.toLowerCase() !== low)
+      };
+      await saveSubredditsToGithub(nextConfig, `Subreddit Manager: Remove r/${name}`);
+    }
+
+    // --- TRACE & STATUS ---
     function renderRecentCodes() {
       const wrap = document.getElementById("recentCodes");
       const badge = document.getElementById("codedCountBadge");
@@ -259,6 +503,9 @@
 
       const phones = Array.isArray(match.extracted_phones) ? match.extracted_phones : [];
       const permalink = match.permalink || (match.id ? `https://www.reddit.com/comments/${match.id}/` : "");
+      const igLink = match.ig_permalink || "";
+      const ytLink = match.yt_video_id ? `https://youtube.com/shorts/${match.yt_video_id}` : "";
+
       const phoneBtns = phones.length
         ? phones.map(num => `
             <a class="action-link link-call" href="tel:+91${escapeHtml(num)}">📞 ${escapeHtml(num)}</a>
@@ -274,7 +521,9 @@
         <div style="font-weight:600;margin-top:8px;line-height:1.35;">${escapeHtml(match.title || match.seo_title || "Untitled")}</div>
         <div class="trace-actions">
           ${phoneBtns}
-          ${permalink ? `<a class="action-link link-reddit" target="_blank" href="${escapeHtml(permalink)}">🔗 Reddit Post</a>` : ""}
+          ${permalink ? `<a class="action-link link-reddit" target="_blank" href="${escapeHtml(permalink)}">🔗 Reddit</a>` : ""}
+          ${igLink ? `<a class="action-link link-social" target="_blank" href="${escapeHtml(igLink)}">📸 Reel</a>` : ""}
+          ${ytLink ? `<a class="action-link link-social" target="_blank" href="${escapeHtml(ytLink)}">▶️ Short</a>` : ""}
         </div>
         ${match.selftext ? `<div class="trace-body">${escapeHtml(match.selftext)}</div>` : ""}
       `;
@@ -299,7 +548,7 @@
 
       let stock = s && typeof s.queue_remaining === "number" ? s.queue_remaining : null;
       if (stock === null && db && !db.__err && Array.isArray(db.posts)) {
-        stock = db.posts.filter(p => p.status !== "posted" && p.status !== "skipped_no_media").length;
+        stock = db.posts.filter(p => !TERMINAL_STATUSES.has(p.status)).length;
       }
       document.getElementById("queueInfo").textContent = stock !== null ? `📦 Stock: ${stock} posts` : "📦 Stock: —";
 
@@ -394,6 +643,7 @@
     document.getElementById("tokenInput").value = getToken();
     toggleMinPhotos();
     loadStatus();
+    loadSubreddits();
   </script>
 </body>
 </html>
