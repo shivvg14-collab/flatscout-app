@@ -546,10 +546,13 @@
         return;
       }
 
-      let stock = s && typeof s.queue_remaining === "number" ? s.queue_remaining : null;
-      if (stock === null && db && !db.__err && Array.isArray(db.posts)) {
+            let stock = null;
+      if (db && !db.__err && Array.isArray(db.posts)) {
         stock = db.posts.filter(p => !TERMINAL_STATUSES.has(p.status)).length;
+      } else if (s && typeof s.queue_remaining === "number") {
+        stock = s.queue_remaining;
       }
+
       document.getElementById("queueInfo").textContent = stock !== null ? `📦 Stock: ${stock} posts` : "📦 Stock: —";
 
       document.getElementById("lastRefreshTime").textContent =
