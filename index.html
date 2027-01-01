@@ -12,7 +12,7 @@
     .header h1 { font-size: 1.25rem; margin: 0; }
     .icon-btn { background: var(--card); border: 1px solid var(--border); color: var(--text); padding: 8px 12px; border-radius: 10px; cursor: pointer; font-size: 0.85rem; }
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px; margin-bottom: 16px; }
-    .card-title { display: flex; justify-content: space-between; align-items: center; margin: 0 0 14px; font-size: 1.05rem; font-weight: 600; }
+    .card-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 14px; font-size: 1.05rem; font-weight: 600; }
     .badge { font-size: 0.75rem; padding: 4px 10px; border-radius: 999px; background: #0ea5e922; color: var(--accent); border: 1px solid #0ea5e944; font-weight: 600; }
     label { display: block; font-size: 0.82rem; color: var(--muted); margin: 12px 0 6px; }
     select, input { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 0.95rem; }
@@ -48,9 +48,20 @@
     .sub-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
     .sub-name { font-size: 0.88rem; font-weight: 600; word-break: break-all; }
     .sub-actions { display: flex; gap: 6px; flex-shrink: 0; }
-    .mini-btn { background: #334155; border: 1px solid var(--border); color: var(--text); padding: 5px 9px; border-radius: 8px; font-size: 0.74rem; font-weight: 600; cursor: pointer; }
+    .mini-btn { background: #334155; border: 1px solid var(--border); color: var(--text); padding: 5px 9px; border-radius: 8px; font-size: 0.74rem; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
     .mini-btn-del { background: #ef444422; border-color: #ef444444; color: var(--red); }
+    .mini-btn-ok { background: #22c55e22; border-color: #22c55e44; color: var(--green); }
+    .mini-btn-accent { background: #38bdf822; border-color: #38bdf844; color: var(--accent); }
     .mini-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .seeker-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .seeker-list { display: flex; flex-direction: column; gap: 10px; max-height: 460px; overflow-y: auto; padding-right: 2px; }
+    .seeker-item { padding: 12px; border-radius: 12px; background: var(--bg); border: 1px solid var(--border); }
+    .seeker-item.done { opacity: 0.55; }
+    .seeker-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+    .seeker-title { font-size: 0.86rem; font-weight: 600; line-height: 1.35; margin-bottom: 6px; }
+    .seeker-meta { font-size: 0.74rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+    .seeker-reply { font-size: 0.78rem; color: #cbd5e1; background: #0b1220; border: 1px solid #1e293b; border-radius: 8px; padding: 8px 10px; line-height: 1.4; margin-bottom: 9px; }
+    .seeker-actions { display: flex; flex-wrap: wrap; gap: 6px; }
   </style>
 </head>
 <body>
@@ -147,6 +158,21 @@
     <button id="syncBtn" class="btn btn-secondary" onclick="runFetchAndFilter()">Force Refresh Now</button>
   </div>
 
+  <!-- Active Gurgaon Seekers (Step 2: Smart Match + Ready Reply) -->
+  <div class="card">
+    <div class="card-title">
+      <span>🎯 Active Gurgaon Seekers</span>
+      <span class="badge" id="seekersBadge">Loading...</span>
+    </div>
+    <div class="seeker-toolbar">
+      <span class="small" id="seekersMeta" style="margin-top:0;">Last 7 days active renters</span>
+      <button id="toggleDoneBtn" class="mini-btn" onclick="toggleShowDoneSeekers()">Show Done (0)</button>
+    </div>
+    <div id="seekersList" class="seeker-list">
+      <div class="small" style="margin-top:0;">Checking active seekers...</div>
+    </div>
+  </div>
+
   <!-- Subreddit Manager -->
   <div class="card">
     <div class="card-title">
@@ -179,6 +205,9 @@
     };
 
     let cachedDb = null;
+    let cachedSeekers = [];
+    let seekersUpdatedUtc = "";
+    let showDoneSeekers = false;
     let subConfig = { dedicated: [...DEFAULT_SUBREDDITS.dedicated], strict: [...DEFAULT_SUBREDDITS.strict] };
     let subConfigSha = null;
     let subBusy = false;
@@ -207,6 +236,7 @@
       localStorage.setItem("fs_token", document.getElementById("tokenInput").value.trim());
       toggleSettings();
       loadStatus();
+      loadSeekers();
       loadSubreddits();
     }
 
@@ -259,6 +289,150 @@
       const d = new Date(iso);
       if (isNaN(d.getTime())) return utcStr;
       return d.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: true }) + " IST";
+    }
+
+    // --- ACTIVE GURGAON SEEKERS (STEP 2) ---
+    function getDoneSeekers() {
+      try {
+        const arr = JSON.parse(localStorage.getItem("fs_done_seekers") || "[]");
+        return new Set(Array.isArray(arr) ? arr : []);
+      } catch {
+        return new Set();
+      }
+    }
+
+    function saveDoneSeekers(set) {
+      localStorage.setItem("fs_done_seekers", JSON.stringify([...set].slice(-250)));
+    }
+
+    function toggleShowDoneSeekers() {
+      showDoneSeekers = !showDoneSeekers;
+      renderSeekers();
+    }
+
+    function toggleDoneSeeker(id) {
+      const done = getDoneSeekers();
+      if (done.has(id)) done.delete(id);
+      else done.add(id);
+      saveDoneSeekers(done);
+      renderSeekers();
+    }
+
+    async function copySeekerReply(id, btnEl) {
+      const item = cachedSeekers.find(s => s.id === id);
+      if (!item || !item.suggested_reply) return;
+      const text = item.suggested_reply;
+
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          throw new Error("fallback");
+        }
+      } catch {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+
+      if (btnEl) {
+        const prev = btnEl.textContent;
+        btnEl.textContent = "Copied ✓";
+        setTimeout(() => { btnEl.textContent = prev; }, 1600);
+      }
+    }
+
+    function renderSeekers() {
+      const listEl = document.getElementById("seekersList");
+      const badgeEl = document.getElementById("seekersBadge");
+      const metaEl = document.getElementById("seekersMeta");
+      const toggleBtn = document.getElementById("toggleDoneBtn");
+
+      const doneSet = getDoneSeekers();
+      const pending = cachedSeekers.filter(s => !doneSet.has(s.id));
+      const doneCount = cachedSeekers.length - pending.length;
+      const matchedPending = pending.filter(s => s.matched_code).length;
+
+      badgeEl.textContent = matchedPending > 0
+        ? `${pending.length} Leads • ${matchedPending} Matched`
+        : `${pending.length} Pending`;
+
+      toggleBtn.textContent = showDoneSeekers ? `Hide Done (${doneCount})` : `Show Done (${doneCount})`;
+      metaEl.textContent = seekersUpdatedUtc
+        ? `Updated: ${formatIST(seekersUpdatedUtc)}`
+        : "Last 7 days active renters";
+
+      const visible = showDoneSeekers ? cachedSeekers : pending;
+      if (!visible.length) {
+        listEl.innerHTML = `<div class="small" style="margin-top:0;">${
+          cachedSeekers.length
+            ? "Saare active seekers complete ho chuke hain! Naye leads agle Fetch & Filter par aayenge."
+            : "Abhi koi active seeker nahi mila — 'Force Refresh Now' chala kar latest seekers load karo."
+        }</div>`;
+        return;
+      }
+
+      listEl.innerHTML = visible.map(s => {
+        const isDone = doneSet.has(s.id);
+        const ext = s.extracted || {};
+        const loc = ext.location || "Gurugram";
+        const bhk = ext.bhk && ext.bhk !== "Unknown" ? ext.bhk : "";
+        const budget = ext.budget && ext.budget !== "Check Post" ? `₹${String(ext.budget).replace(/^₹/, "")}` : "";
+
+        let matchBadge = `<span class="pill wait">Area Lead</span>`;
+        if (s.match_quality === "exact" && s.matched_code) {
+          matchBadge = `<span class="pill ok">✨ Exact Match: ${escapeHtml(s.matched_code)}</span>`;
+        } else if (s.matched_code) {
+          matchBadge = `<span class="badge">📍 Area Match: ${escapeHtml(s.matched_code)}</span>`;
+        }
+
+        const chips = [loc, bhk, budget].filter(Boolean).map(v => `<span>• ${escapeHtml(v)}</span>`).join("");
+
+        return `
+          <div class="seeker-item ${isDone ? "done" : ""}">
+            <div class="seeker-top">
+              ${matchBadge}
+              <span class="small" style="margin-top:0;">r/${escapeHtml(s.subreddit)} • ${escapeHtml(s.created_date || "")}</span>
+            </div>
+            <div class="seeker-title">${escapeHtml(s.title || "Untitled")}</div>
+            <div class="seeker-meta">
+              <span>u/${escapeHtml(s.author || "user")}</span>
+              ${chips}
+            </div>
+            <div class="seeker-reply">${escapeHtml(s.suggested_reply || "")}</div>
+            <div class="seeker-actions">
+              <button class="mini-btn mini-btn-accent" onclick="copySeekerReply('${escapeHtml(s.id)}', this)">📋 Copy Reply</button>
+              <a class="mini-btn" target="_blank" href="${escapeHtml(s.permalink)}">🔗 Open Post</a>
+              ${s.matched_ig ? `<a class="mini-btn" target="_blank" href="${escapeHtml(s.matched_ig)}">📸 ${escapeHtml(s.matched_code)}</a>` : ""}
+              <button class="mini-btn ${isDone ? "" : "mini-btn-ok"}" onclick="toggleDoneSeeker('${escapeHtml(s.id)}')">${isDone ? "↩ Undo" : "✓ Done"}</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function loadSeekers() {
+      const listEl = document.getElementById("seekersList");
+      const badgeEl = document.getElementById("seekersBadge");
+      const res = await fetchRepoFile("data/active_seekers.json");
+
+      if (res.json && Array.isArray(res.json.seekers)) {
+        cachedSeekers = res.json.seekers;
+        seekersUpdatedUtc = res.json.last_updated_utc || "";
+        renderSeekers();
+      } else if (res.__notFound) {
+        cachedSeekers = [];
+        badgeEl.textContent = "Not Synced";
+        listEl.innerHTML = `<div class="small" style="margin-top:0;">Abhi <b>data/active_seekers.json</b> generate nahi hui hai — upar <b>Force Refresh Now</b> dabao.</div>`;
+      } else {
+        badgeEl.textContent = "Error";
+        listEl.innerHTML = `<div class="small" style="margin-top:0;">Seekers load nahi ho paye (${escapeHtml(res.__err || "Token check karo")}).</div>`;
+      }
     }
 
     // --- SUBREDDIT MANAGER ---
@@ -345,7 +519,6 @@
       renderSubreddits();
 
       try {
-        // Latest SHA check taaki conflict na aaye
         if (!subConfigSha) {
           const check = await fetchRepoFile("data/subreddits.json");
           if (check.sha) subConfigSha = check.sha;
@@ -546,7 +719,7 @@
         return;
       }
 
-            let stock = null;
+      let stock = null;
       if (db && !db.__err && Array.isArray(db.posts)) {
         stock = db.posts.filter(p => !TERMINAL_STATUSES.has(p.status)).length;
       } else if (s && typeof s.queue_remaining === "number") {
@@ -618,6 +791,7 @@
       }
       btn.disabled = false;
       loadStatus();
+      loadSeekers();
     }
 
     async function runCreateAndPost() {
@@ -646,6 +820,7 @@
     document.getElementById("tokenInput").value = getToken();
     toggleMinPhotos();
     loadStatus();
+    loadSeekers();
     loadSubreddits();
   </script>
 </body>
